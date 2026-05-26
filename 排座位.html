@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自動座位表產生器</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        .drag-over {
+            background-color: #dcfce7 !important;
+            border-color: #22c55e !important;
+            transform: scale(1.02);
+        }
+        .seat-disabled {
+            background-image: repeating-linear-gradient(45deg, #f3f4f6, #f3f4f6 10px, #e5e7eb 10px, #e5e7eb 20px);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen font-sans">
+
+    <header class="bg-white border-b border-slate-200 px-6 py-4 shadow-sm flex justify-between items-center">
+        <div class="flex items-center space-x-3">
+            <div class="bg-indigo-600 text-white p-2 rounded-lg">
+                <i data-lucide="layout-grid" class="w-6 h-6"></i>
+            </div>
+            <h1 class="text-xl font-bold tracking-tight text-slate-900">自動座位表產生器</h1>
+        </div>
+        <div class="text-sm text-slate-500 bg-slate-100 px-3 py-1 rounded-full font-medium">
+            本地運行 / GitHub Pages 專用版
+        </div>
+    </header>
+
+    <main class="max-w-[1600px] mx-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <section class="lg:col-span-4 space-y-6">
+            
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 space-y-4">
+                <h2 class="text-base font-semibold flex items-center text-slate-900">
+                    <i data-lucide="sliders" class="w-4 h-4 mr-2 text-indigo-600"></i>1. 教室座位結構設定
+                </h2>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 mb-1">網格大小 (欄 x 列)</label>
+                        <select id="gridSelect" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="5x5">5 x 5 (25人)</option>
+                            <option value="5x6" selected>5 x 6 (30人)</option>
+                            <option value="5x7">5 x 7 (35人)</option>
+                            <option value="6x6">6 x 6 (36人)</option>
+                            <option value="6x7">6 x 7 (42人)</option>
+                            <option value="7x7">7 x 7 (49人)</option>
+                        </select>
+                    </div>
+                    <div class="flex items-end">
+                        <button id="btnSwap" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium py-2 px-3 rounded-lg transition flex items-center justify-center space-x-1">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                            <span>長寬互換</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="btnConfirmGrid" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium py-2 px-4 rounded-lg transition shadow-sm">
+                        確定網格結構
+                    </button>
+                    <button id="btnToggleDesk" class="bg-amber-500 hover:bg-amber-600 text-white text-sm font-medium py-2 px-4 rounded-lg transition shadow-sm flex items-center justify-center space-x-1">
+                        <i data-lucide="move-vertical" class="w-4 h-4"></i>
+                        <span>切換講桌位置</span>
+                    </button>
+                </div>
+
+                <hr class="border-slate-100">
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1">
+                        批次移除桌椅 (輸入座標如：A1, B3，以逗號隔開)
+                    </label>
+                    <div class="flex space-x-2">
+                        <input type="text" id="removeInput" placeholder="例如: A1, C2, D4" class="flex-1 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button id="btnRemoveCoords" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition">
+                            執行移除
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 space-y-4">
+                <h2 class="text-base font-semibold flex items-center text-slate-900">
+                    <i data-lucide="users" class="w-4 h-4 mr-2 text-indigo-600"></i>2. 匯入學生名單
+                </h2>
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1">
+                        格式：座號 + 空格 + 姓名 (一行一筆資料)
+                    </label>
+                    <textarea id="rosterInput" rows="8" placeholder="01 蔡小勳&#10;02 陳大明&#10;03 林美美" class="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                </div>
+                <button id="btnImportRoster" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium py-2 rounded-lg transition shadow-sm flex items-center justify-center space-x-2">
+                    <i data-lucide="user-plus" class="w-4 h-4"></i>
+                    <span>解析並匯入名單</span>
+                </button>
+            </div>
+
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 space-y-3">
+                <h2 class="text-base font-semibold flex items-center text-slate-900">
+                    <i data-lucide="save" class="w-4 h-4 mr-2 text-indigo-600"></i>3. 備份與資料管理
+                </h2>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btnExportJSON" class="border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium py-2 px-3 rounded-lg transition flex items-center justify-center space-x-1">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>匯出設定 (JSON)</span>
+                    </button>
+                    <button onclick="document.getElementById('importFile').click()" class="border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium py-2 px-3 rounded-lg transition flex items-center justify-center space-x-1">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        <span>匯入設定 (JSON)</span>
+                    </button>
+                    <input type="file" id="importFile" class="hidden" accept=".json">
+                </div>
+                <button id="btnResetAll" class="w-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-medium py-2 rounded-lg transition border border-rose-200 flex items-center justify-center space-x-1">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <span>清除重來（僅清空座位，保留設定與名單）</span>
+                </button>
+            </div>
+
+        </section>
+
+        <section class="lg:col-span-8 space-y-6">
+            
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 space-y-3">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-base font-semibold flex items-center text-slate-900">
+                        <i data-lucide="folder-open" class="w-4 h-4 mr-2 text-indigo-600"></i>
+                        待對號學生區 (待排區) <span id="poolCount" class="ml-2 text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">0 人</span>
+                    </h2>
+                    <button id="btnAutoSeat" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium py-1.5 px-3 rounded-lg transition shadow-sm flex items-center space-x-1">
+                        <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+                        <span>剩餘名單自動隨機排座</span>
+                    </button>
+                </div>
+                <div id="unassignedPool" class="min-h-[80px] max-h-[160px] overflow-y-auto border-2 border-dashed border-slate-200 rounded-xl p-3 flex flex-wrap gap-2 bg-slate-50 items-center content-start">
+                    <p class="text-xs text-slate-400 mx-auto my-auto py-4">請先在左側輸入並匯入名單...</p>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl p-6 shadow-sm border border-slate-200 space-y-4">
+                <div class="flex justify-between items-center">
+                    <div class="text-sm font-medium text-slate-500 flex items-center space-x-2">
+                        <span>💡 操作提示：點擊畫布格可手動封鎖/開啟通道、支援直接拖曳卡片或互相調換。</span>
+                    </div>
+                    <button id="btnDownloadPNG" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium py-1.5 px-3 rounded-lg transition shadow-sm flex items-center space-x-1">
+                        <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                        <span>下載座位表圖片 (PNG)</span>
+                    </button>
+                </div>
+
+                <div id="captureArea" class="bg-white p-6 rounded-xl border border-slate-100 flex flex-col items-center shadow-inner">
+                    
+                    <div id="deskTop" class="w-40 bg-amber-100 border-2 border-amber-300 text-amber-800 text-xs font-bold text-center py-2 rounded-md mb-6 shadow-sm tracking-widest">
+                        講 桌 (前方)
+                    </div>
+
+                    <div id="seatingGrid" class="grid gap-3 w-full max-w-[800px] justify-center my-4">
+                        </div>
+
+                    <div id="deskBottom" class="w-40 bg-amber-100 border-2 border-amber-300 text-amber-800 text-xs font-bold text-center py-2 rounded-md mt-6 shadow-sm tracking-widest hidden">
+                        講 桌 (前方)
+                    </div>
+
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <script>
+        // 狀態管理變數
+        let cols = 5;
+        let rows = 6;
+        let deskPosition = 'top'; // 'top' 或 'bottom'
+        let disabledSeats = new Set(); // 儲存如 "A1", "B3" 字串
+        let studentsData = []; // 結構: { id: "01", name: "張三" }
+        let currentSeating = {}; // 結構: { "A1": { id: "01", name: "張三" } }
+
+        // DOM 節點初始化
+        const gridSelect = document.getElementById('gridSelect');
+        const btnSwap = document.getElementById('btnSwap');
+        const btnConfirmGrid = document.getElementById('btnConfirmGrid');
+        const btnToggleDesk = document.getElementById('btnToggleDesk');
+        const removeInput = document.getElementById('removeInput');
+        const btnRemoveCoords = document.getElementById('btnRemoveCoords');
+        const rosterInput = document.getElementById('rosterInput');
+        const btnImportRoster = document.getElementById('btnImportRoster');
+        const btnAutoSeat = document.getElementById('btnAutoSeat');
+        const btnResetAll = document.getElementById('btnResetAll');
+        const btnExportJSON = document.getElementById('btnExportJSON');
+        const importFile = document.getElementById('importFile');
+        const btnDownloadPNG = document.getElementById('btnDownloadPNG');
+        
+        const unassignedPool = document.getElementById('unassignedPool');
+        const poolCount = document.getElementById('poolCount');
+        const seatingGrid = document.getElementById('seatingGrid');
+        const deskTop = document.getElementById('deskTop');
+        const deskBottom = document.getElementById('deskBottom');
+        const captureArea = document.getElementById('captureArea');
+
+        // 初始化圖標
+        lucide.createIcons();
+
+        // 1. 初始化解析與網格渲染
+        function updateGridDimensions() {
+            const val = gridSelect.value;
+            const parts = val.split('x');
+            cols = parseInt(parts[0]);
+            rows = parseInt(parts[1]);
+        }
+
+        function renderGrid() {
+            seatingGrid.innerHTML = '';
+            // 設定 CSS Grid 的欄數
+            seatingGrid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+
+            // 判斷渲染順序（如果是講桌在下，網格應上下顛倒顯示以維持直覺轉換）
+            const startRow = (deskPosition === 'top') ? 1 : rows;
+            const endRow = (deskPosition === 'top') ? rows : 1;
+            const stepRow = (deskPosition === 'top') ? 1 : -1;
+
+            for (let r = startRow; (deskPosition === 'top' ? r <= rows : r >= 1); r += stepRow) {
+                for (let c = 1; c <= cols; c++) {
+                    const colLetter = String.fromCharCode(64 + c); // 1->A, 2->B
+                    const coord = `${colLetter}${r}`;
+                    
+                    const seatEl = document.createElement('div');
+                    seatEl.dataset.coord = coord;
+                    seatEl.className = `border-2 p-2 min-h-[75px] rounded-xl flex flex-col justify-between items-center transition relative shadow-sm group `;
+
+                    // 是否為封鎖移除狀態
+                    if (disabledSeats.has(coord)) {
+                        seatEl.classList.add('border-slate-200', 'seat-disabled', 'text-slate-300');
+                        seatEl.innerHTML = `<span class="text-[10px] text-slate-400 font-mono absolute top-1 left-1">${coord}</span>
+                                            <span class="text-xs my-auto font-medium tracking-tight text-slate-400">走道/空位</span>`;
+                    } else {
+                        seatEl.classList.add('border-slate-300', 'bg-white', 'hover:border-indigo-400', 'cursor-pointer');
+                        
+                        // 頂部座標標籤
+                        let innerHTML = `<span class="text-[10px] text-slate-400 font-mono absolute top-1 left-1 group-hover:text-indigo-500">${coord}</span>`;
+                        
+                        // 檢查該位置是否有坐學生
+                        if (currentSeating[coord]) {
+                            const stu = currentSeating[coord];
+                            innerHTML += `
+                                <div class="w-full bg-indigo-50 border border-indigo-200 text-indigo-900 rounded-lg p-1.5 mt-3 text-center shadow-xs flex flex-col justify-center items-center" 
+                                     draggable="true" data-student-id="${stu.id}" data-from-coord="${coord}">
+                                    <span class="text-[10px] bg-indigo-200 text-indigo-800 px-1 rounded font-bold">${stu.id}</span>
+                                    <span class="text-sm font-semibold mt-0.5">${stu.name}</span>
+                                </div>
+                            `;
+                        } else {
+                            // 空座位
+                            innerHTML += `<div class="text-xs text-slate-300 my-auto pointer-events-none">空座位</div>`;
+                        }
+                        seatEl.innerHTML = innerHTML;
+
+                        // 點擊事件：切換座位狀態（移除/還原）
+                        seatEl.addEventListener('click', (e) => {
+                            if (e.target.closest('[draggable="true"]')) return; // 若點到學生不觸發
+                            toggleSeatState(coord);
+                        });
+
+                        // 綁定拖放事件
+                        setupDragAndDropEvents(seatEl);
+                    }
+                    seatingGrid.appendChild(seatEl);
+                }
+            }
+            renderUnassignedPool();
+        }
+
+        // 切換特定座標狀態
+        function toggleSeatState(coord) {
+            if (disabledSeats.has(coord)) {
+                disabledSeats.delete(coord);
+            } else {
+                // 如果原本有坐人，移回待排區
+                if (currentSeating[coord]) {
+                    delete currentSeating[coord];
+                }
+                disabledSeats.add(coord);
+            }
+            renderGrid();
+        }
+
+        // 2. 渲染待排區名單池
+        function renderUnassignedPool() {
+            unassignedPool.innerHTML = '';
+            
+            // 找出所有還沒被分配座位的同學
+            const assignedIds = Object.values(currentSeating).map(s => s.id);
+            const unassigned = studentsData.filter(s => !assignedIds.includes(s.id));
+
+            poolCount.innerText = `${unassigned.length} 人`;
+
+            if (unassigned.length === 0) {
+                unassignedPool.innerHTML = `<p class="text-xs text-emerald-500 mx-auto font-medium py-4 flex items-center"><i data-lucide="check-circle" class="w-4 h-4 mr-1"></i>所有學生皆已排定座位！</p>`;
+                lucide.createIcons();
+                return;
+            }
+
+            unassigned.forEach(stu => {
+                const card = document.createElement('div');
+                card.className = "bg-white border border-slate-200 hover:border-indigo-400 shadow-xs px-2.5 py-1.5 rounded-lg flex items-center space-x-1.5 cursor-grab active:cursor-grabbing hover:shadow-sm transition";
+                card.setAttribute('draggable', 'true');
+                card.dataset.studentId = stu.id;
+                card.innerHTML = `
+                    <span class="text-[10px] bg-slate-100 text-slate-600 px-1 rounded font-bold font-mono">${stu.id}</span>
+                    <span class="text-sm font-medium text-slate-800">${stu.name}</span>
+                `;
+                
+                // 拖放起始事件
+                card.addEventListener('dragstart', (e) => {
+                    e.dataTransfer.setData('text/plain', stu.id);
+                    e.dataTransfer.setData('source-type', 'pool');
+                });
+                unassignedPool.appendChild(card);
+            });
+        }
+
+        // 3. 拖放（Drag & Drop）核心機制
+        function setupDragAndDropEvents(seatEl) {
+            seatEl.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                if (!disabledSeats.has(seatEl.dataset.coord)) {
+                    seatEl.classList.add('drag-over');
+                }
+            });
+
+            seatEl.addEventListener('dragleave', () => {
+                seatEl.classList.remove('drag-over');
+            });
+
+            seatEl.addEventListener('drop', (e) => {
+                e.preventDefault();
+                seatEl.classList.remove('drag-over');
+                
+                const coordTarget = seatEl.dataset.coord;
+                if (disabledSeats.has(coordTarget)) return; // 走道禁止放下
+
+                const studentId = e.dataTransfer.getData('text/plain');
+                const sourceType = e.dataTransfer.getData('source-type');
+                const studentObj = studentsData.find(s => s.id === studentId);
+
+                if (!studentObj) return;
+
+                if (sourceType === 'pool') {
+                    // 從待排區拉入
+                    if (currentSeating[coordTarget]) {
+                        // 目標有人，將原本的人擠回待排區
+                        currentSeating[coordTarget] = studentObj;
+                    } else {
+                        currentSeating[coordTarget] = studentObj;
+                    }
+                } else {
+                    // 從另一個座位對調或移動過來
+                    const fromCoord = e.dataTransfer.getData('source-coord');
+                    if (fromCoord === coordTarget) return;
+
+                    if (currentSeating[coordTarget]) {
+                        // 兩個座位都有人，互相對調
+                        const temp = currentSeating[coordTarget];
+                        currentSeating[coordTarget] = currentSeating[fromCoord];
+                        currentSeating[fromCoord] = temp;
+                    } else {
+                        // 目標是空的，直接搬移過來
+                        currentSeating[coordTarget] = currentSeating[fromCoord];
+                        delete currentSeating[fromCoord];
+                    }
+                }
+                renderGrid();
+            });
+
+            // 針對座位內建的學生卡片再綁定 dragstart
+            const childCard = seatEl.querySelector('[draggable="true"]');
+            if (childCard) {
+                childCard.addEventListener('dragstart', (e) => {
+                    e.dataTransfer.setData('text/plain', childCard.dataset.studentId);
+                    e.dataTransfer.setData('source-type', 'grid');
+                    e.dataTransfer.setData('source-coord', childCard.dataset.fromCoord);
+                });
+            }
+        }
+
+        // 讓待排區容器支援接收從格子被拖回來的卡片
+        unassignedPool.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            unassignedPool.classList.add('bg-indigo-50', 'border-indigo-300');
+        });
+
+        unassignedPool.addEventListener('dragleave', () => {
+            unassignedPool.classList.remove('bg-indigo-50', 'border-indigo-300');
+        });
+
+        unassignedPool.addEventListener('drop', (e) => {
+            e.preventDefault();
+            unassignedPool.classList.remove('bg-indigo-50', 'border-indigo-300');
+            const sourceType = e.dataTransfer.getData('source-type');
+            if (sourceType === 'grid') {
+                const fromCoord = e.dataTransfer.getData('source-coord');
+                if (fromCoord) {
+                    delete currentSeating[fromCoord];
+                    renderGrid();
+                }
+            }
+        });
+
+        // 4. 事件監聽處理集合
+
+        // 確定變更網格尺寸
+        btnConfirmGrid.addEventListener('click', () => {
+            updateGridDimensions();
+            disabledSeats.clear();
+            currentSeating = {};
+            renderGrid();
+        });
+
+        // 長寬互換
+        btnSwap.addEventListener('click', () => {
+            updateGridDimensions();
+            gridSelect.value = `${rows}x${cols}`;
+            // 動態新增自訂規格（以防下拉選單無此選項）
+            if (gridSelect.value === "") {
+                const opt = document.createElement('option');
+                opt.value = `${rows}x${cols}`;
+                opt.innerText = `${rows} x ${cols}`;
+                gridSelect.appendChild(opt);
+                gridSelect.value = `${rows}x${cols}`;
+            }
+            updateGridDimensions();
+            disabledSeats.clear();
+            currentSeating = {};
+            renderGrid();
+        });
+
+        // 講桌上下切換
+        btnToggleDesk.addEventListener('click', () => {
+            if (deskPosition === 'top') {
+                deskPosition = 'bottom';
+                deskTop.classList.add('hidden');
+                deskBottom.classList.remove('hidden');
+            } else {
+                deskPosition = 'top';
+                deskTop.classList.remove('hidden');
+                deskBottom.classList.add('hidden');
+            }
+            renderGrid();
+        });
+
+        // 批次輸入指令移除座位
+        btnRemoveCoords.addEventListener('click', () => {
+            const raw = removeInput.value.trim().toUpperCase();
+            if (!raw) return;
+            const parts = raw.split(/[,，;\s]+/);
+            parts.forEach(coord => {
+                if (/^[A-Z]\d+$/.test(coord)) {
+                    // 驗證是否超出目前網格範圍
+                    const cCode = coord.charCodeAt(0) - 64;
+                    const rNum = parseInt(coord.slice(1));
+                    if (cCode <= cols && rNum <= rows) {
+                        disabledSeats.add(coord);
+                        if (currentSeating[coord]) delete currentSeating[coord];
+                    }
+                }
+            });
+            renderGrid();
+            removeInput.value = '';
+        });
+
+        // 匯入名單解析
+        btnImportRoster.addEventListener('click', () => {
+            const lines = rosterInput.value.split('\n');
+            const loaded = [];
+            lines.forEach(line => {
+                const trimmed = line.trim();
+                if (!trimmed) return;
+                // 利用正規表達式匹配：開頭數字(座號) + 空格 + 姓名
+                const match = trimmed.match(/^(\d+)\s+(.+)$/);
+                if (match) {
+                    loaded.push({ id: match[1], name: match[2].trim() });
+                }
+            });
+
+            if (loaded.length === 0) {
+                alert('找不到符合規格的格式，請確認是否有使用「座號+空格+姓名」！');
+                return;
+            }
+
+            studentsData = loaded;
+            currentSeating = {}; // 重新載入，清除當前安排
+            renderGrid();
+        });
+
+        // 自動隨機排座位
+        btnAutoSeat.addEventListener('click', () => {
+            const assignedIds = Object.values(currentSeating).map(s => s.id);
+            const unassigned = studentsData.filter(s => !assignedIds.includes(s.id));
+
+            if (unassigned.length === 0) {
+                alert('所有同學都已經有座位囉！');
+                return;
+            }
+
+            // 尋找所有可用（非封鎖且空的）格子座標
+            const availableCoords = [];
+            for (let r = 1; r <= rows; r++) {
+                for (let c = 1; c <= cols; c++) {
+                    const coord = `${String.fromCharCode(64 + c)}${r}`;
+                    if (!disabledSeats.has(coord) && !currentSeating[coord]) {
+                        availableCoords.push(coord);
+                    }
+                }
+            }
+
+            if (unassigned.length > availableCoords.length) {
+                alert(`座位數不足！剩餘未排座位學生有 ${unassigned.length} 人，但教室空位僅剩 ${availableCoords.length} 個格位。（可調整座位大小或恢復部分空位）`);
+                return;
+            }
+
+            // 洗牌演算法 (Fisher-Yates Shuffle) 亂數打亂學生
+            for (let i = unassigned.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [unassigned[i], unassigned[j]] = [unassigned[j], unassigned[i]];
+            }
+
+            // 依序填入空白網格中
+            unassigned.forEach((stu, index) => {
+                const targetCoord = availableCoords[index];
+                currentSeating[targetCoord] = stu;
+            });
+
+            renderGrid();
+        });
+
+        // 清除重來（保留結構、封鎖點、名單，僅清空座位排定）
+        btnResetAll.addEventListener('click', () => {
+            currentSeating = {};
+            renderGrid();
+        });
+
+        // 5. 匯出/匯入設定 (JSON)
+        btnExportJSON.addEventListener('click', () => {
+            const state = {
+                cols,
+                rows,
+                deskPosition,
+                disabledSeats: Array.from(disabledSeats),
+                studentsData,
+                currentSeating
+            };
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state));
+            const dlAnchorElem = document.createElement('a');
+            dlAnchorElem.setAttribute("href", dataStr);
+            dlAnchorElem.setAttribute("download", `教室座位設定備份_${new Date().toISOString().slice(0,10)}.json`);
+            dlAnchorElem.click();
+        });
+
+        importFile.addEventListener('change', (e) => {
+            const fileReader = new FileReader();
+            fileReader.onload = function(fileLoadedEvent) {
+                try {
+                    const parsed = JSON.parse(fileLoadedEvent.target.result);
+                    cols = parsed.cols || 5;
+                    rows = parsed.rows || 6;
+                    deskPosition = parsed.deskPosition || 'top';
+                    disabledSeats = new Set(parsed.disabledSeats || []);
+                    studentsData = parsed.studentsData || [];
+                    currentSeating = parsed.currentSeating || {};
+                    
+                    // 同步控制介面
+                    gridSelect.value = `${cols}x${rows}`;
+                    if (deskPosition === 'top') {
+                        deskTop.classList.remove('hidden');
+                        deskBottom.classList.add('hidden');
+                    } else {
+                        deskTop.classList.add('hidden');
+                        deskBottom.classList.remove('hidden');
+                    }
+                    
+                    // 反向填回文字輸入框
+                    let rosterText = "";
+                    studentsData.forEach(s => { rosterText += `${s.id} ${s.name}\n`; });
+                    rosterInput.value = rosterText;
+
+                    renderGrid();
+                    alert('設定檔匯入成功！');
+                } catch (err) {
+                    alert('讀取失敗，請確認是否為本系統導出的正確 JSON 檔案。');
+                }
+            };
+            if(e.target.files[0]) {
+                fileReader.readAsText(e.target.files[0], "UTF-8");
+            }
+        });
+
+        // 6. 下載座位表圖片 (PNG)
+        btnDownloadPNG.addEventListener('click', () => {
+            // 利用 html2canvas 擷取指定的 DOM 節點
+            html2canvas(captureArea, {
+                backgroundColor: '#ffffff',
+                scale: 2 // 提高像素比，輸出高畫質列印等級圖片
+            }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = `班級座位表_${new Date().toISOString().slice(0,10)}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            });
+        });
+
+        // 網頁初始加載引導渲染
+        updateGridDimensions();
+        renderGrid();
+    </script>
+</body>
+</html>
